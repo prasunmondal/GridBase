@@ -732,6 +732,33 @@ stale fallback, even with `NETWORK_FIRST` — and the old entry is kept. Forced 
 (`.forceRefresh().queue(reqQ)`): in a queue, normal reads that are cached are still not sent. On a
 write, or without a cache, `forceRefresh()` changes nothing.
 
+### Will this read hit the network?
+
+To show a loading UI only when needed, ask before executing:
+
+```java
+APIRequestsQueue queue = new APIRequestsQueue();
+tableA.repository().requests().findAll().queue(queue);
+tableB.repository().requests().findAll().queue(queue);
+
+if (queue.needsNetworkCall()) showLoadingUi();   // reads the cache store: call it off the UI thread
+queue.execute();
+```
+
+Two questions, each on `SheetRequest`, `APIRequestsQueue` and `GridBase` (taking operations):
+
+| Method | `true` when |
+|---|---|
+| `isCached()` / queue `isAllCached()` | the cache holds a live (unexpired) entry for the read, **whatever the strategy** |
+| `needsNetworkCall()` | `execute()` would call the network: not cached, a write, `forceRefresh()`, no cache, or `NETWORK_FIRST` (which always tries the network first) |
+
+Under `CACHE_FIRST`, `needsNetworkCall()` is simply `!isCached()`. Under `NETWORK_FIRST` a read can be
+cached (so it has offline data to fall back on) and still need the network. `SheetRequest.completed(...)`
+is cached and needs no call; `forceRefresh()` is never cached. An empty queue is all-cached and needs
+no call. Both use the same key and expiry rules as `execute()` and have no side effects: no network
+call, no `NetworkLogger` line, nothing stored or purged. The answer is **advisory**: an entry can
+expire or be invalidated by a write before `execute()`, which then goes to the network.
+
 Without `SheetProperties`, attach a cache to a client directly:
 
 ```java
@@ -1021,6 +1048,7 @@ back", go offline, or reject requests — so tests check data freshness, not onl
 | `CacheModeTest` | on/off/default, cached result = network result (types, dates, blanks), what makes queries distinct, shared/separate cache files, restart persistence, hooks skipped on hits, stale-while-fresh |
 | `CacheExpiryBehaviourTest` | TTL boundary, default 10 min, daily 1:00 AM / 3:00 PM, midnight crossover, TTL-or-daily, custom rules, CACHE_FIRST vs NETWORK_FIRST after expiry, `purgeExpired` |
 | `CacheForceRefreshTest` | `forceRefresh()` bypass + update + new expiry, failure keeps the old entry, async/map/queue, manual `invalidate` / `clear`, NETWORK_FIRST |
+| `CacheIsCachedTest` | `isCached()` / `isAllCached()` / `needsNetworkCall()`: hit, `forceRefresh`, expiry, write invalidation, completed, writes, no cache, NETWORK_FIRST, no logging or network |
 | `CacheInvalidationTest` | every write kind (17 variants incl. batch, async, queued), scope (worksheet / spreadsheet), failed writes, writes from other clients, read-your-own-writes, read/write order in a queue |
 | `CacheBatchingTest` | queued reads cached one by one, only misses sent, all-hit queues, failures not cached, NETWORK_FIRST offline queue, `Batch` as one entry, automatic queue, shared clients |
 | `CacheRobustnessTest` | engine errors not cached, closed or unusable cache file, 8 concurrent readers, 3,000-row replies, unicode, per-client time zones |

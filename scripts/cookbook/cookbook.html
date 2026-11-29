@@ -975,6 +975,26 @@ Optional<Customer> c = Customer.repository().requests().findById("C-42").forceRe
 List<Order> open = orders.select().where(eq("status", "OPEN")).request(Order.class).forceRefresh().execute();
 ```
 
+### Show a spinner only when a read goes to the network
+
+Ask before you execute (needs a release newer than 2.0.5):
+
+```java
+APIRequestsQueue queue = new APIRequestsQueue();
+Queued<List<Customer>> customers = Customer.repository().requests().findAll().queue(queue);
+Queued<List<Order>> orders = Order.repository().requests().findAll().queue(queue);
+
+if (queue.needsNetworkCall()) showLoadingUi();   // reads the cache store: call it off the UI thread
+queue.execute();
+```
+
+For one request use `request.needsNetworkCall()`. It is `true` for writes, `forceRefresh()`, clients
+without a cache, uncached reads and every read under `NETWORK_FIRST`, and `false` for
+`SheetRequest.completed(...)`. To ask only whether the data is in the cache (e.g. "offline data
+available" under `NETWORK_FIRST`), use `request.isCached()` or `queue.isAllCached()`, which ignore the
+strategy. Neither check makes a network call or logs anything. Treat them as hints: the entry can
+expire or be invalidated by a write before `execute()`.
+
 ### Someone edited the sheet by hand
 
 Edits made outside this client (Sheets UI, triggers, other apps) only show up after expiry. Drop the

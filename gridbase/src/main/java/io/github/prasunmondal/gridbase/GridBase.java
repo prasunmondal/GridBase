@@ -212,6 +212,36 @@ public final class GridBase {
         return executeAsync(Compat.listOf(operation)).thenApply(r -> resultType.cast(r.results().get(0)));
     }
 
+    /**
+     * Whether the response cache holds a live (unexpired) entry for these operations: they are a
+     * cacheable read, a cache is configured, and its entry has not expired. The {@link CacheStrategy}
+     * does not matter here; whether {@link #execute} would actually use the entry is
+     * {@link #needsNetworkCall}. Uses the same key and expiry rules as {@code execute} and has no side
+     * effects: nothing is logged (including to {@link NetworkLogger}s), stored, invalidated or sent.
+     * <p>
+     * Advisory only: the entry can expire, or be invalidated by a write, at any moment. It reads the
+     * cache store (disk for file-backed caches), so call it off the UI thread. A cache read failure
+     * gives {@code false}.
+     */
+    public boolean isCached(List<Operation> operations) {
+        Objects.requireNonNull(operations, "operations");
+        if (cache == null || operations.isEmpty() || !isCacheable(operations)) {
+            return false;
+        }
+        return isLive(cachedEntry(cacheKey(Compat.copyOf(operations))));
+    }
+
+    /**
+     * Whether {@link #execute} would send these operations to the network right now, i.e. not answer
+     * them from the cache. {@code false} only for a cacheable read with a live entry under
+     * {@link CacheStrategy#CACHE_FIRST}; {@code true} for writes, {@code NETWORK_FIRST} (which always
+     * tries the network first) and clients without a cache. Side-effect free and advisory, like
+     * {@link #isCached}: {@code execute} may still go to the network after this returned {@code false}.
+     */
+    public boolean needsNetworkCall(List<Operation> operations) {
+        return cacheStrategy != CacheStrategy.CACHE_FIRST || !isCached(operations);
+    }
+
     /** The response cache, if one is configured. */
     public Optional<ResponseCache> cache() {
         return Optional.ofNullable(cache);
@@ -482,10 +512,8 @@ public final class GridBase {
 
     private CachedRead lookup(List<Operation> operations) {
         String key = cacheKey(operations);
-        Optional<ResponseCache.Entry> read = quietly("read", () -> cache.get(key));
-        Optional<ResponseCache.Entry> entry = read != null ? read : Optional.empty();
-        boolean hit = cacheStrategy == CacheStrategy.CACHE_FIRST
-                && entry.isPresent() && entry.get().isFresh(clock.instant());
+        Optional<ResponseCache.Entry> entry = cachedEntry(key);
+        boolean hit = isHit(entry);
         if (hit) {
             LOG.debug(() -> "gridbase cache hit " + key);
         }
@@ -494,6 +522,20 @@ public final class GridBase {
                 : entry.isPresent() ? "expired" : "not cached";
         logCache(hit, reason, operations);
         return new CachedRead(operations, key, entry, hit);
+    }
+
+    private Optional<ResponseCache.Entry> cachedEntry(String key) {
+        Optional<ResponseCache.Entry> read = quietly("read", () -> cache.get(key));
+        return read != null ? read : Optional.empty();
+    }
+
+    /** Whether {@link #lookup} answers from this entry without the network. */
+    private boolean isHit(Optional<ResponseCache.Entry> entry) {
+        return cacheStrategy == CacheStrategy.CACHE_FIRST && isLive(entry);
+    }
+
+    private boolean isLive(Optional<ResponseCache.Entry> entry) {
+        return entry.isPresent() && entry.get().isFresh(clock.instant());
     }
 
     /** No cache read and nothing to fall back to; the fresh reply is still stored. */

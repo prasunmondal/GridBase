@@ -1,6 +1,6 @@
 ---
 status: VERIFIED
-last_verified: 2026-11-02
+last_verified: 2026-11-29
 sources:
   - gridbase/src/main/java/io/github/prasunmondal/gridbase/cache/
   - gridbase/src/main/java/io/github/prasunmondal/gridbase/GridBase.java
@@ -30,6 +30,11 @@ are in the README "Response cache" section. Decisions: ADR-005 and ADR-010.
   falls back to stale entries **only** on transport or retryable errors.
 - `SheetRequest.forceRefresh()` → `GridBase.executeRefreshing` / `Planned.forceRefresh`
   skips the cache read, gives no stale fallback, and stores the fresh reply.
+- Side-effect-free predictors (same `cacheKey` + expiry as `lookup`; never log to `NetworkLogger`, store
+  or purge; advisory): `isCached` (`GridBase(ops)`, `SheetRequest`, queue `isAllCached`) = a live entry
+  exists, **regardless of strategy**; `needsNetworkCall` (`GridBase(ops)`, `SheetRequest`, queue) =
+  `execute()` would call the network, i.e. not (`CACHE_FIRST` and cached). Completed requests are cached
+  and need no call; `forceRefresh` is never cached and always needs one.
 - Cache I/O failures are logged and **never fail a request**. The explicit erase calls
   (`Worksheet.clearCache`, `GridBase.clearAllCache` / `SheetProperties.clearAllCache`, `GridBaseTable.clearTableCache`/`clearAllCache`,
   static `GridBase.deleteAllCache`) are not requests: they throw store failures, and do nothing without a cache.
@@ -67,5 +72,5 @@ the spreadsheet itself) stay invisible until expiry. That is why `TestData.reset
 ## Tests
 `cachingTests/*` with `FakeSheetsEngine` and `MutableClock` (see `testing.md`). Run
 `mvn test -pl gridbase -Dtest='Cache*Test' [-Dhs.cacheBackend=JOURNAL|MEMORY|SQLITE]`. Under
-`MEMORY`, 3 file-based tests are expected to fail. Also `ResponseCacheTest`, `CacheExpiryTest`,
+`MEMORY`, 3 file-based tests are expected to fail. `CacheIsCachedTest` covers the hit predictors. Also `ResponseCacheTest`, `CacheExpiryTest`,
 `cache/JournalResponseCacheTest`. The Android store is verified on a device only (see `android.md`).

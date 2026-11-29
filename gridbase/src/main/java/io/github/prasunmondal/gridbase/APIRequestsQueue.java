@@ -79,6 +79,25 @@ public final class APIRequestsQueue {
     }
 
     /**
+     * Whether every queued request {@link SheetRequest#isCached() is cached} ({@code true} for an empty
+     * queue), whatever the cache strategy. To know whether {@link #execute()} would make a network call,
+     * use {@link #needsNetworkCall()}. Side-effect free and advisory; reads the cache store, so call it
+     * off the UI thread.
+     */
+    public synchronized boolean isAllCached() {
+        return entries.stream().allMatch(e -> e.request().isCached());
+    }
+
+    /**
+     * Whether {@link #execute()} would make a network call: some queued request
+     * {@link SheetRequest#needsNetworkCall() needs one} ({@code false} for an empty queue). Side-effect
+     * free and advisory; reads the cache store, so call it off the UI thread.
+     */
+    public synchronized boolean needsNetworkCall() {
+        return entries.stream().anyMatch(e -> e.request().needsNetworkCall());
+    }
+
+    /**
      * Sends everything queued and completes every {@link Queued} handle.
      *
      * @throws QueueExecutionException if any request failed (after all handles are completed; the

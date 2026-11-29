@@ -89,6 +89,32 @@ public final class SheetRequest<T> {
         return new SheetRequest<>(client, operations, mapper, null, forceRefresh, Compat.copyOf(actions));
     }
 
+    /**
+     * Whether the cache holds a live entry for this request: {@code true} for a {@link #completed}
+     * request, {@code false} after {@link #forceRefresh()} (it ignores the cache), otherwise
+     * {@link GridBase#isCached(List) client.isCached(operations())}, whatever the cache strategy.
+     * Side-effect free and advisory; see {@link GridBase#isCached(List)}.
+     */
+    public boolean isCached() {
+        if (isCompleted()) {
+            return true;
+        }
+        return !forceRefresh && client.isCached(operations);
+    }
+
+    /**
+     * Whether executing this request now would make a network call: {@code false} for a
+     * {@link #completed} request, {@code true} after {@link #forceRefresh()}, otherwise
+     * {@link GridBase#needsNetworkCall(List) client.needsNetworkCall(operations())}. Side-effect free
+     * and advisory; see {@link GridBase#needsNetworkCall(List)}.
+     */
+    public boolean needsNetworkCall() {
+        if (isCompleted()) {
+            return false;
+        }
+        return forceRefresh || client.needsNetworkCall(operations);
+    }
+
     public boolean isForceRefresh() {
         return forceRefresh;
     }
