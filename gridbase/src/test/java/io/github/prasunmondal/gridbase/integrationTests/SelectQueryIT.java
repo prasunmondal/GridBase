@@ -430,6 +430,27 @@ class SelectQueryIT {
     }
 
     @Test
+    @DisplayName("IN compares as text like EQUALS: a text value matches a numeric cell")
+    void inTextValueMatchesNumericCell() throws Exception {
+        // Age cells hold numbers. Before the fix IN compared strictly, so "25" never matched 25.
+        assertEquals(employees.select().where(eq("Age", 25)).fetch().size(),
+                employees.select().where(in("Age", "25")).fetch().size());
+        assertEquals(1, employees.select().where(in("Age", "25")).fetch().size());
+
+        // Both forms of one value: the row still matches once.
+        assertEquals(1, employees.select().where(in("Age", "25", 25)).fetch().size());
+
+        // A raw JSON number in IN (another client, or an old SDK) still matches after the fix.
+        HttpTransport raw = HttpTransport.builder(ItConfig.ENDPOINT).build();
+        String body = "{\"requestId\":\"raw-in\",\"operations\":[{\"id\":\"1\",\"type\":\"SELECT\","
+                + "\"spreadsheetId\":\"" + ItConfig.SPREADSHEET_ID + "\",\"worksheet\":\"" + TestData.EMPLOYEES + "\","
+                + "\"where\":[{\"column\":\"Age\",\"operator\":\"IN\",\"values\":[25]}]}]}";
+        JsonNode reply = new ObjectMapper().readTree(raw.send(body));
+        assertTrue(reply.path("success").asBoolean());
+        assertEquals(1, reply.path("results").get(0).path("rowCount").asInt());
+    }
+
+    @Test
     @DisplayName("same query twice returns the same result (no hidden state between requests)")
     void repeatableReads() {
         List<Row> a = employees.select().where(eq("City", "Mumbai")).orderBy("EmployeeId").fetch();

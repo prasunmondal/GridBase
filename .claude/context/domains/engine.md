@@ -1,6 +1,6 @@
 ---
 status: VERIFIED
-last_verified: 2026-11-17
+last_verified: 2026-12-03
 sources: [appscript/backend/, appscript/deploy.bat, appscript/deploy.cmd, gridbase/src/test/emulator/engine-emulator.js]
 ---
 # Engine (Apps Script, `appscript/`)
@@ -40,7 +40,9 @@ Layers: `parser/`, `compiler/` + `execution/predicate/compiled/` (filter compila
   Deletes run bottom-up, with adjacent rows in one `deleteRows`. A row added and then deleted in the
   same request is never written.
 - Filters compare in JavaScript (e.g. `CompiledEqualsPredicate` compares `String(cell)` to
-  `String(expected)`). The SDK shapes values for this (see `wire-contract.md`).
+  `String(expected)`). The SDK shapes values for this (see `wire-contract.md`). `EQUALS`, `NOT_EQUALS` and
+  `IN` all compare as text: `IN` matches when `EQUALS` would for any of its values. Before 2026-12-03 `IN`
+  compared strictly and missed numeric cells against text values.
 - The engine cannot delete worksheets.
 - **Timing:** `ExecutionService.execute` stamps `executionTime` (ms) on each result: the first load of
   its worksheet, then compile and run. The response's top-level `executionTime` covers every operation
@@ -74,7 +76,7 @@ Layers: `parser/`, `compiler/` + `execution/predicate/compiled/` (filter compila
   engine source in Node with in-memory Sheets (stubs `SpreadsheetApp`, `ContentService`,
   `LockService`; requests are serial). Point ITs at `-Dhs.endpoint=http://127.0.0.1:8765/macros/s/LOCAL/exec`.
 - Fixed engine bugs have regression ITs (README "Engine issues"). Against an engine deployed before
-  those fixes, `SelectQueryIT` (IN/BETWEEN, raw numeric EQUALS), `DeleteIT` (deletes within a batch),
+  those fixes, `SelectQueryIT` (IN/BETWEEN, IN as text, raw numeric EQUALS), `DeleteIT` (deletes within a batch),
   `InsertIT.concurrentInsertsAllLand` and `SchemaOperationsIT.insertPastGridGrowsWorksheet` are
   expected to fail.
 - The emulator applies writes at once and serves one request at a time. It cannot show the
