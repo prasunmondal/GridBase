@@ -24,7 +24,7 @@ import java.time.ZoneId;
 public final class ItConfig {
 
     public static final String ENDPOINT = setting("hs.endpoint", "HS_ENDPOINT",
-            "https://script.google.com/macros/s/AKfycbycB5Bq8PzxuzGjMm_pSK6qCAynuRFUVOdo6CwFkC9FwQcFHygk8LzBMBN4APlkLukB/exec");
+            "https://script.google.com/macros/s/AKfycbw1s0SXB6b6m6FcacgzinY4ha0tLoEBLwdG9Ie2ZV7mR88fybRlEL-YIw3laX5b80RJ/exec");
 
     public static final String SPREADSHEET_ID = setting("hs.spreadsheetId", "HS_SPREADSHEET_ID",
             "1C8rsAWa0XfpxfHSb-F-FALSvmCT1knQ5lBoegQ8Phwc");
